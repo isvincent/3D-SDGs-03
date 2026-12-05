@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="探索 3D 永續城市，操作政策模擬、挑戰氣候危機，認識聯合國永續發展目標。" />
+  <title>微縮永續城 3D｜SDGs 永續發展城市</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./assets/css/tailwind.css" />
+  <link rel="stylesheet" href="./assets/css/city.css" />
+  <script src="./assets/js/pwa.js" defer></script>
+  <script src="./assets/vendor/three.min.js" defer></script>
+  <script src="./assets/vendor/OrbitControls.js" defer></script>
+  <script src="./assets/vendor/gsap.min.js" defer></script>
+  <script src="./assets/vendor/Tone.js" defer></script>
+  <script src="./assets/js/city.js" defer></script>
+</head>
+<body class="text-slate-800">
+  <!-- 3D 畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 載入遮罩 -->
+  <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-br from-sky-100 via-emerald-50 to-amber-50 transition-opacity duration-700">
+    <div class="float-slow w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-400 to-teal-600 shadow-xl flex items-center justify-center text-white text-4xl mb-4">🌍</div>
+    <h1 class="text-2xl md:text-3xl font-black text-slate-800 tracking-wide">微縮永續城 3D</h1>
+    <p class="text-xs sm:text-sm text-slate-600 mt-1">旗艦升級版｜正在建構 7 大 SDGs 永續主題區...</p>
+    <div class="w-52 h-2 bg-slate-200 rounded-full overflow-hidden mt-4">
+      <div id="loading-bar" class="h-full bg-gradient-to-r from-emerald-400 via-sky-500 to-indigo-500 w-1/3 transition-all duration-300"></div>
+    </div>
+  </div>
+
+  <div class="city-ui">
+    <!-- 頂部 HUD 狀態列 -->
+    <header class="city-hud">
+      <!-- 左側：標題與即時 SDG 總分 -->
+      <div class="hud-title glass pointer-events-auto rounded-2xl px-2.5 py-1.5 flex items-center gap-2.5">
+        <div class="relative w-10 h-10 flex items-center justify-center shrink-0">
+          <svg class="w-10 h-10 -rotate-90" viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="18" fill="none" stroke="#e2e8f0" stroke-width="4"></circle>
+            <circle id="hud-score-ring" cx="22" cy="22" r="18" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="22"></circle>
+          </svg>
+          <span id="hud-score-val" class="absolute text-xs font-black text-emerald-700">82</span>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1">
+            <h1 class="text-xs sm:text-sm md:text-base font-black text-slate-800 tracking-tight">微縮永續城 3D</h1>
+            <span class="hidden sm:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">旗艦版</span>
+          </div>
+          <div class="hud-metrics flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-600 mt-0.5">
+            <span>AQI <b id="hud-aqi" class="text-emerald-600">22</b></span>
+            <span class="hud-separator opacity-40">|</span>
+            <span>減碳 <b id="hud-co2" class="text-sky-600">-70%</b></span>
+            <span class="hidden md:inline opacity-40">|</span>
+            <span class="hidden md:inline">徽章 <b id="hud-badges" class="text-amber-600">0/7</b></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 時段、天氣、音效音量與畫質 -->
+      <button id="btn-environment" type="button" class="glass pointer-events-auto rounded-xl px-2 text-xs font-bold" aria-controls="hud-environment" aria-expanded="false">環境</button>
+      <div id="hud-environment" class="glass pointer-events-auto rounded-2xl p-1">
+        <!-- 4 時段切換 -->
+        <div class="flex items-center bg-slate-100/80 rounded-xl p-0.5 gap-0.5" title="切換時段">
+          <button data-time="morning" class="time-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="晨曦">🌅</button>
+          <button data-time="day" class="time-btn px-1.5 py-1 rounded-lg text-xs font-bold transition bg-white text-amber-600 shadow-sm" title="正午">☀️</button>
+          <button data-time="sunset" class="time-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="黃昏">🌇</button>
+          <button data-time="night" class="time-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="星夜">🌙</button>
+        </div>
+
+        <!-- 4 天氣與事件切換 -->
+        <div class="flex items-center bg-slate-100/80 rounded-xl p-0.5 gap-0.5" title="切換天氣與事件">
+          <button data-weather="clear" class="weather-btn px-1.5 py-1 rounded-lg text-xs font-bold transition bg-white text-sky-600 shadow-sm" title="晴朗微風">🌤️</button>
+          <button data-weather="rain" class="weather-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="梅雨強降雨">🌧️</button>
+          <button data-weather="heat" class="weather-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="酷暑熱浪">🔥</button>
+          <button data-weather="festival" class="weather-btn px-1.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60" title="淨零慶典煙火">🎆</button>
+        </div>
+
+        <!-- 音效與音量 -->
+        <div class="flex items-center bg-slate-100/80 rounded-xl px-1.5 py-1 gap-1">
+          <button id="btn-audio" aria-label="環境聲景" aria-pressed="false" class="text-xs font-bold text-slate-700 hover:text-emerald-600 transition" title="開啟/靜音環境聲景">
+            <span id="audio-icon">🔇</span>
+          </button>
+          <input id="slider-volume" type="range" min="0" max="100" value="65" class="w-14 accent-emerald-500 cursor-pointer" aria-label="音量調整" />
+        </div>
+
+        <!-- 畫質切換 -->
+        <button id="btn-quality" class="flex px-2 py-1 rounded-xl bg-slate-100/80 hover:bg-white text-[11px] font-bold text-slate-700 transition items-center gap-1" title="切換高畫質/精簡效能">
+          <span id="quality-label">✨ 高畫質</span>
+        </button>
+      </div>
+
+      <!-- 回到全景按鈕（顯眼常駐） -->
+      <button id="btn-reset-cam" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-500/25 transition flex items-center gap-1 active:scale-95">
+        <span>🌐</span>
+        <span>回到全景</span>
+      </button>
+    </header>
+
+    <!-- 危機倒數橫幅（僅在危機模式啟動時顯示） -->
+    <div id="crisis-banner" class="hidden">
+      <div class="glass-dark rounded-2xl px-4 py-2.5 border border-rose-500/60 shadow-2xl flex items-center gap-3">
+        <span class="text-xl animate-pulse">🚨</span>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span id="crisis-title" class="text-xs sm:text-sm font-black text-rose-300">暴雨淹水警報</span>
+            <span id="crisis-timer" class="text-xs font-black px-2 py-0.5 rounded-full bg-rose-600 text-white">45s</span>
+          </div>
+          <div id="crisis-goal" class="text-[11px] text-slate-200 mt-0.5">請調高「都市綠化與海綿建設」至 85% 以上！</div>
+        </div>
+        <button id="btn-crisis-abort" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[10px] font-bold text-slate-300">結束</button>
+      </div>
+    </div>
+
+    <!-- 左側可收合抽屜控制列與面板（預設全部收合，不遮擋 3D 場景） -->
+    <div class="city-tools flex flex-wrap gap-1" role="group" aria-label="城市操作面板">
+      <button id="btn-toggle-dash" aria-controls="panel-dashboard" aria-expanded="false" class="glass px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white transition flex items-center gap-1 shadow-sm">
+        <span>📊</span><span>戰情 & 政策</span>
+      </button>
+      <button id="btn-toggle-crisis" aria-controls="panel-crisis" aria-expanded="false" class="glass px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white transition flex items-center gap-1 shadow-sm">
+        <span>🚨</span><span>危機挑戰</span>
+      </button>
+      <button id="btn-toggle-sdg17" aria-controls="panel-sdg17" aria-expanded="false" class="glass px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white transition flex items-center gap-1 shadow-sm">
+        <span>🌈</span><span>SDGs 17</span>
+      </button>
+      <button id="btn-toggle-cam" aria-controls="panel-cam" aria-expanded="false" class="glass px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white transition flex items-center gap-1 shadow-sm">
+        <span>🎥</span><span>鏡頭模式</span>
+      </button>
+    </div>
+
+    <div class="city-stage">
+      <!-- 面板 1：永續戰情儀表板 & 5 條政策模擬器 -->
+      <aside id="panel-dashboard" class="city-drawer glass pointer-events-auto custom-scroll rounded-2xl p-3.5 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-black text-slate-800">📈 永續戰情 & 政策模擬器</h2>
+          <button aria-label="關閉面板" class="close-drawer w-6 h-6 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 text-xs font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <!-- 六大維度雷達圖 -->
+        <div class="bg-white/65 rounded-xl p-2 mb-2.5 flex justify-center">
+          <canvas id="radar-canvas" width="240" height="185" class="w-full max-w-[235px] h-auto"></canvas>
+        </div>
+
+        <!-- 即時指標網格 -->
+        <div class="grid grid-cols-3 gap-1.5 mb-3 text-center">
+          <div class="bg-emerald-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">綠電佔比</div>
+            <div id="stat-green" class="text-xs sm:text-sm font-black text-emerald-600">80%</div>
+          </div>
+          <div class="bg-sky-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">水質/海綿</div>
+            <div id="stat-water" class="text-xs sm:text-sm font-black text-sky-600">86</div>
+          </div>
+          <div class="bg-amber-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">循環回收</div>
+            <div id="stat-recycle" class="text-xs sm:text-sm font-black text-amber-600">74%</div>
+          </div>
+          <div class="bg-teal-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">城市綠覆</div>
+            <div id="stat-forest" class="text-xs sm:text-sm font-black text-teal-600">72%</div>
+          </div>
+          <div class="bg-indigo-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">海洋珊瑚</div>
+            <div id="stat-coral" class="text-xs sm:text-sm font-black text-indigo-600">84%</div>
+          </div>
+          <div class="bg-rose-50/90 rounded-xl p-1.5">
+            <div class="text-[10px] text-slate-500">年碳排(噸)</div>
+            <div id="stat-carbon" class="text-xs sm:text-sm font-black text-rose-600">1.6k</div>
+          </div>
+        </div>
+
+        <!-- 5 條政策滑桿 -->
+        <div class="border-t border-slate-200/80 pt-2.5 space-y-2.5 text-xs">
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-bold text-slate-700">⚡ 再生能源配比 (SDG 7)</span>
+              <span id="val-energy" class="font-black text-emerald-600">76%</span>
+            </div>
+            <input id="slider-energy" aria-label="再生能源配比" type="range" min="10" max="100" value="76" class="sdg-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-bold text-slate-700">🚆 零碳大眾運輸 (SDG 9/11)</span>
+              <span id="val-transit" class="font-black text-sky-600">72%</span>
+            </div>
+            <input id="slider-transit" aria-label="零碳運輸" type="range" min="10" max="100" value="72" class="sdg-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-bold text-slate-700">🌿 都市綠化與海綿建設 (SDG 6/15)</span>
+              <span id="val-eco" class="font-black text-teal-600">75%</span>
+            </div>
+            <input id="slider-eco" aria-label="都市綠化與海綿建設" type="range" min="10" max="100" value="75" class="sdg-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-bold text-slate-700">♻️ 循環回收與食農 (SDG 2/12)</span>
+              <span id="val-recycle" class="font-black text-amber-600">74%</span>
+            </div>
+            <input id="slider-recycle" aria-label="循環回收" type="range" min="10" max="100" value="74" class="sdg-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-bold text-slate-700">🌊 海洋保護與公民參與 (SDG 14/16/17)</span>
+              <span id="val-ocean" class="font-black text-indigo-600">78%</span>
+            </div>
+            <input id="slider-ocean" aria-label="海洋與水岸保護" type="range" min="10" max="100" value="78" class="sdg-slider" />
+          </div>
+        </div>
+      </aside>
+
+      <!-- 面板 2：永續突發危機挑戰 -->
+      <aside id="panel-crisis" class="city-drawer glass pointer-events-auto custom-scroll rounded-2xl p-3.5 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-black text-slate-800">🚨 永續突發危機挑戰</h2>
+          <button aria-label="關閉面板" class="close-drawer w-6 h-6 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 text-xs font-bold flex items-center justify-center">✕</button>
+        </div>
+        <p class="text-[11px] text-slate-500 mb-3">選擇一項氣候或能源危機，在倒數結束前透過「戰情 & 政策」滑桿化解危機！</p>
+        <div class="space-y-2 text-xs">
+          <button data-crisis="flood" class="crisis-start-btn w-full text-left p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 transition">
+            <div class="font-black text-sky-800">🌧️ 暴雨淹水警報</div>
+            <div class="text-[11px] text-slate-600 mt-0.5">強降雨來襲！需在 45 秒內將「海綿建設」提升至 88% 且「海洋與水岸保護」達 82%。</div>
+          </button>
+          <button data-crisis="blackout" class="crisis-start-btn w-full text-left p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 transition">
+            <div class="font-black text-amber-800">⚡ 夏季尖峰斷電危機</div>
+            <div class="text-[11px] text-slate-600 mt-0.5">高溫用電飆升！需在 45 秒內將「再生能源配比」提升至 90% 且「零碳運輸」達 80%。</div>
+          </button>
+          <button data-crisis="heatwaste" class="crisis-start-btn w-full text-left p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+            <div class="font-black text-rose-800">🔥 廢棄物與熱島危機</div>
+            <div class="text-[11px] text-slate-600 mt-0.5">城市升溫與垃圾爆量！需在 45 秒內將「循環回收」達 88% 且「海綿綠化」達 85%。</div>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 面板 3：SDGs 17 項目標互動矩陣 -->
+      <aside id="panel-sdg17" class="city-drawer glass pointer-events-auto custom-scroll rounded-2xl p-3.5 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-black text-slate-800">🌈 SDGs 17 項目標互動矩陣</h2>
+          <button aria-label="關閉面板" class="close-drawer w-6 h-6 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 text-xs font-bold flex items-center justify-center">✕</button>
+        </div>
+        <p class="text-[11px] text-slate-500 mb-2.5">點擊任一官方目標標籤，立即飛鏡至對應永續設施！</p>
+        <div id="sdg17-grid" class="grid grid-cols-3 gap-1.5 text-[10px]"></div>
+      </aside>
+
+      <!-- 面板 4：多元鏡頭模式與快捷鍵說明 -->
+      <aside id="panel-cam" class="city-drawer glass pointer-events-auto custom-scroll rounded-2xl p-3.5 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-black text-slate-800">🎥 多元鏡頭模式</h2>
+          <button aria-label="關閉面板" class="close-drawer w-6 h-6 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 text-xs font-bold flex items-center justify-center">✕</button>
+        </div>
+        <div class="space-y-1.5 text-xs mb-3">
+          <button data-cammode="free" class="cammode-btn w-full text-left px-3 py-2 rounded-xl bg-emerald-500 text-white font-bold transition">🖱️ 自由探索視角</button>
+          <button data-cammode="train" class="cammode-btn w-full text-left px-3 py-2 rounded-xl bg-white/80 hover:bg-white text-slate-700 font-bold transition">🚆 跟隨輕軌視角</button>
+          <button data-cammode="drone" class="cammode-btn w-full text-left px-3 py-2 rounded-xl bg-white/80 hover:bg-white text-slate-700 font-bold transition">🛸 跟隨無人機空拍</button>
+          <button data-cammode="orbit" class="cammode-btn w-full text-left px-3 py-2 rounded-xl bg-white/80 hover:bg-white text-slate-700 font-bold transition">🔄 自動環景導覽</button>
+        </div>
+        <div class="border-t border-slate-200 pt-2 text-[11px] text-slate-600 space-y-1">
+          <div class="font-bold text-slate-700">⌨️ 鍵盤快捷鍵</div>
+          <div><b>R</b>：回到全景 ｜ <b>1-7</b>：切換分區</div>
+          <div><b>Space</b>：暫停 / 繼續動畫</div>
+        </div>
+      </aside>
+      <!-- 人物互動對話框 Modal -->
+      <div id="npc-modal" role="region" aria-labelledby="npc-name" class="city-card pointer-events-auto custom-scroll glass rounded-3xl p-4 hidden shadow-2xl border-2 border-white/80">
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2.5">
+            <div id="npc-avatar" class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner shrink-0 bg-emerald-100">👩‍🔬</div>
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h3 id="npc-name" class="text-base font-black text-slate-800">林能源工程師</h3>
+                <span id="npc-sdg" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">SDG 7 / 13</span>
+              </div>
+              <p id="npc-role" class="text-xs text-slate-500 font-medium">綠能高地與地熱儲能區</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <button id="btn-npc-speak" class="w-8 h-8 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-700 flex items-center justify-center text-sm transition" title="中文語音朗讀">🔊</button>
+            <button id="btn-npc-close" aria-label="關閉人物對話" class="w-8 h-8 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs font-bold transition">✕</button>
+          </div>
+        </div>
+
+        <div id="npc-speech" class="text-xs sm:text-sm text-slate-700 leading-relaxed bg-white/75 rounded-2xl p-3 mb-2.5"></div>
+        <div id="npc-dynamic-comment" class="text-[11px] text-emerald-800 bg-emerald-50/90 border border-emerald-200/70 rounded-xl px-2.5 py-1.5 mb-2.5 font-medium"></div>
+
+        <!-- 互動情境問答 -->
+        <div class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80">
+          <div class="text-[11px] font-black text-slate-700 mb-1 flex items-center gap-1"><span>💡</span> 永續情境小挑戰（答對解鎖徽章）</div>
+          <p id="npc-quiz-q" class="text-xs font-bold text-slate-800 mb-2"></p>
+          <div id="npc-quiz-options" class="grid grid-cols-1 gap-1.5"></div>
+          <div id="npc-quiz-feedback" class="text-xs font-bold mt-2 hidden"></div>
+        </div>
+      </div>
+
+      <!-- 設施即時遙測小卡 -->
+      <div id="telemetry-card" role="region" aria-labelledby="tele-title" class="city-card pointer-events-auto custom-scroll glass-dark rounded-2xl p-3.5 hidden">
+        <div class="flex items-start justify-between mb-2">
+          <div>
+            <span id="tele-sdg" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">SDG 9</span>
+            <h3 id="tele-title" class="text-sm font-black text-white mt-1">太陽能電動輕軌列車</h3>
+          </div>
+          <button id="btn-tele-close" aria-label="關閉設施資訊" class="w-7 h-7 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-slate-300 text-xs font-bold">✕</button>
+        </div>
+        <p id="tele-desc" class="text-xs text-slate-300 leading-relaxed mb-2.5"></p>
+        <div id="tele-metrics" class="grid grid-cols-2 gap-2 text-xs mb-2.5"></div>
+        <button id="btn-tele-action" class="hidden w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition active:scale-95">✨ 觸發設施互動</button>
+      </div>
+
+      <!-- Toast 通知 -->
+      <div id="toast-box" role="status" class="pointer-events-none transition-all duration-500 opacity-0 -translate-y-4">
+        <div class="glass-dark px-4 py-2.5 rounded-2xl flex items-center gap-2.5 shadow-2xl border border-emerald-400/40">
+          <span id="toast-icon" class="text-xl">🏆</span>
+          <div>
+            <div id="toast-title" class="text-[10px] text-emerald-300 font-bold">永續徽章解鎖！</div>
+            <div id="toast-text" class="text-xs font-black text-white">完成挑戰</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部 7 大分區快速導覽列 -->
+    <nav class="city-zones" aria-label="城市分區">
+      <div class="zone-list glass rounded-2xl p-1 custom-scroll">
+        <button data-zone="overview" aria-current="true" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-white shadow-sm transition">🌐 全景</button>
+        <button data-zone="energy" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">① 綠能地熱</button>
+        <button data-zone="water" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">② 海綿水岸</button>
+        <button data-zone="ocean" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">③ 潮汐港灣</button>
+        <button data-zone="forest" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">④ 垂直森林</button>
+        <button data-zone="transit" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">⑤ 智慧交通</button>
+        <button data-zone="circular" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">⑥ 循環農工</button>
+        <button data-zone="tower" class="zone-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/80 transition">⑦ 永續之塔</button>
+      </div>
+    </nav>
+  </div>
+</body>
+</html>
